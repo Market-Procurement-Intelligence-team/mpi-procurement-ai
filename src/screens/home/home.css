@@ -1,0 +1,33 @@
+/* Home page only. */
+
+/* Slow turn of the soft halo behind the hero logo. */
+@keyframes home-halo-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.home-halo {
+  animation: home-halo-turn 28s linear infinite;
+  will-change: transform;
+}
+
+/* Seamless tag marquee: the list is rendered twice and moves by half its width. */
+@keyframes home-marquee {
+  to {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+.home-marquee {
+  animation: home-marquee 48s linear infinite;
+  will-change: transform;
+}
+.home-marquee-wrap:hover .home-marquee {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-halo,
+  .home-marquee {
+    animation: none;
+  }
+}
