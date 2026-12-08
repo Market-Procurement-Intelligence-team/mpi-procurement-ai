@@ -1,6 +1,6 @@
 /**
  * All pages. Each role has its own area (/startup, /supplier, /admin) inside
- * the shared frame; "/" sends people to login or to their own area.
+ * the shared frame; "/" shows the public home page, or sends signed-in people to their own area.
  * Menu pages show a placeholder until their screen is built.
  */
 
@@ -10,6 +10,7 @@ import LoginPage from "../screens/auth/LoginPage"
 import ResetPasswordPage from "../screens/auth/ResetPasswordPage"
 import SignupPage from "../screens/auth/SignupPage"
 import NotFound from "../screens/NotFound"
+import HomePage from "../screens/home/HomePage"
 import OrdersPage from "../screens/orders/OrdersPage"
 import NotificationsPage from "../screens/notifications/NotificationsPage"
 import StartupOverview from "../screens/overview/StartupOverview"
@@ -39,7 +40,7 @@ function Home() {
   const { state } = useSession()
   if (state.status === "loading") return <FullPageMessage loading title="Loading MPI" />
   if (state.status === "signedIn") return <Navigate to={homeFor(state.role)} replace />
-  return <Navigate to="/login" replace />
+  return <HomePage />
 }
 
 /** The freelancer review notification opens /admin/freelancers?p=…: it lives in Supplier verification. */
