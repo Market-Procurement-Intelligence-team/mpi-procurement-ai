@@ -308,6 +308,8 @@ export default function Hero() {
         </motion.a>
       )}
 
+      {/* Brand line along the bottom edge, where the white "How it works" begins */}
+      <div aria-hidden="true" className="accent-line absolute inset-x-0 bottom-0 h-[2px]" />
     </section>
   )
 }
