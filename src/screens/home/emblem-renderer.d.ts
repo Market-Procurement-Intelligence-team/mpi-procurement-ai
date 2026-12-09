@@ -19,3 +19,11 @@ declare module "*/mpiEmblemRenderer.js" {
     options?: Record<string, unknown>,
   ): MpiEmblemInstance
 }
+
+// The emblem's bar geometry, shared with the hero's particle field.
+declare module "*/mpiEmblemBars.js" {
+  /** Emblem centre in artwork pixels (851 × 1094 box). */
+  export const MPI_EMBLEM_CENTRE: [number, number]
+  /** Each bar: [x, y, w, h, atlasX, atlasY, angle° (clockwise from east), light]. */
+  export const MPI_EMBLEM_BARS: [number, number, number, number, number, number, number, number][]
+}
