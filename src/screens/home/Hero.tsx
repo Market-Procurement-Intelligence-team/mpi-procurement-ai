@@ -1,7 +1,7 @@
 /**
  * Home page hero: headline, two ways in, and the animated MPI logo as a background on the right.
- * Motion stays calm: words rise in, faint particles stream from every edge into the logo, a soft
- * glow follows the mouse, buttons lean toward the
+ * Motion stays calm: words rise in, faint particles stream from every edge into the logo (brighter
+ * near the cursor; the cursor light itself is page-wide, in HomePage), buttons lean toward the
  * cursor, and the logo and text drift apart as the hero scrolls away. All of it is off for
  * people who prefer less motion.
  */
@@ -9,7 +9,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { Link } from "react-router"
 import { Lock, Mic, ShieldCheck } from "lucide-react"
-import { motion, useMotionValue, useReducedMotion, useScroll, useSpring, useTransform } from "motion/react"
+import { motion, useReducedMotion, useScroll, useSpring, useTransform } from "motion/react"
 import HeroLogo, { StaticHeroLogo } from "./HeroLogo"
 import ParticleField from "./ParticleField"
 
@@ -115,13 +115,6 @@ export default function Hero() {
   const textY = useTransform(scrollYProgress, [0, 1], ["0%", "-12%"])
   const textOpacity = useTransform(scrollYProgress, [0, 1], [1, 0.2])
 
-  // Spotlight that follows the mouse, eased.
-  const mx = useMotionValue(0)
-  const my = useMotionValue(0)
-  const sx = useSpring(mx, { stiffness: 55, damping: 20, mass: 1 })
-  const sy = useSpring(my, { stiffness: 55, damping: 20, mass: 1 })
-  const [lit, setLit] = useState(false)
-
   const words = WORDS.length
   const afterWords = 0.15 + words * 0.05 + 0.35 // lead starts as the last words settle
   const rise = (i: number) =>
@@ -144,17 +137,13 @@ export default function Hero() {
         interactive
           ? (e) => {
               const r = e.currentTarget.getBoundingClientRect()
-              mx.set(e.clientX - r.left)
-              my.set(e.clientY - r.top)
               pointer.current = { x: e.clientX - r.left, y: e.clientY - r.top }
             }
           : undefined
       }
-      onPointerEnter={interactive ? () => setLit(true) : undefined}
       onPointerLeave={
         interactive
           ? () => {
-              setLit(false)
               pointer.current = null
             }
           : undefined
@@ -193,24 +182,6 @@ export default function Hero() {
 
       {/* Particles streaming in from every edge to the logo's rays (over the logo and the left shading, under the text) */}
       {!reduced && <ParticleField logoRef={logoRef} pointer={pointer} count={narrow ? 320 : 800} />}
-
-      {/* Soft light around the cursor (above the shading and particles, under the text) */}
-      {interactive && (
-        <motion.div
-          aria-hidden="true"
-          className="pointer-events-none absolute left-0 top-0 size-[720px] rounded-full"
-          style={{
-            x: sx,
-            y: sy,
-            translateX: "-50%",
-            translateY: "-50%",
-            background: "radial-gradient(circle, rgba(240,154,71,.16) 0%, rgba(219,66,48,.06) 40%, rgba(219,66,48,0) 68%)",
-            mixBlendMode: "screen",
-          }}
-          animate={{ opacity: lit ? 1 : 0 }}
-          transition={{ duration: 0.6 }}
-        />
-      )}
 
       {/* Text */}
       <motion.div
