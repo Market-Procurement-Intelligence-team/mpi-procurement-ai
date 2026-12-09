@@ -1,6 +1,7 @@
 /**
  * Home page hero: headline, two ways in, and the animated MPI logo as a background on the right.
- * Motion stays calm: words rise in, a soft glow follows the mouse, buttons lean toward the
+ * Motion stays calm: words rise in, faint particles stream from every edge into the logo, a soft
+ * glow follows the mouse, buttons lean toward the
  * cursor, and the logo and text drift apart as the hero scrolls away. All of it is off for
  * people who prefer less motion.
  */
@@ -10,6 +11,7 @@ import { Link } from "react-router"
 import { Lock, Mic, ShieldCheck } from "lucide-react"
 import { motion, useMotionValue, useReducedMotion, useScroll, useSpring, useTransform } from "motion/react"
 import HeroLogo, { StaticHeroLogo } from "./HeroLogo"
+import ParticleField from "./ParticleField"
 
 const EASE = [0.22, 1, 0.36, 1] as const
 
@@ -102,6 +104,9 @@ export default function Hero() {
   const fine = useFinePointer()
   const narrow = useNarrow()
   const ref = useRef<HTMLElement>(null)
+  const logoRef = useRef<HTMLDivElement>(null)
+  /** Cursor position in hero pixels, for the particles near it (null when the pointer is outside). */
+  const pointer = useRef<{ x: number; y: number } | null>(null)
   const interactive = !reduced && fine
 
   // Scroll-out: logo drifts down, text drifts up and fades.
@@ -134,36 +139,27 @@ export default function Hero() {
     <section
       ref={ref}
       id="top"
-      className="relative isolate flex min-h-[max(78svh,calc(100svh-48px))] items-center overflow-hidden bg-ink text-white"
+      className="relative isolate flex min-h-svh items-center overflow-hidden bg-ink text-white"
       onPointerMove={
         interactive
           ? (e) => {
               const r = e.currentTarget.getBoundingClientRect()
               mx.set(e.clientX - r.left)
               my.set(e.clientY - r.top)
+              pointer.current = { x: e.clientX - r.left, y: e.clientY - r.top }
             }
           : undefined
       }
       onPointerEnter={interactive ? () => setLit(true) : undefined}
-      onPointerLeave={interactive ? () => setLit(false) : undefined}
+      onPointerLeave={
+        interactive
+          ? () => {
+              setLit(false)
+              pointer.current = null
+            }
+          : undefined
+      }
     >
-      {/* Mouse spotlight */}
-      {interactive && (
-        <motion.div
-          aria-hidden="true"
-          className="pointer-events-none absolute left-0 top-0 size-[900px] rounded-full"
-          style={{
-            x: sx,
-            y: sy,
-            translateX: "-50%",
-            translateY: "-50%",
-            background: "radial-gradient(circle, rgba(240,154,71,.10) 0%, rgba(240,154,71,.04) 35%, rgba(240,154,71,0) 65%)",
-          }}
-          animate={{ opacity: lit ? 1 : 0 }}
-          transition={{ duration: 0.6 }}
-        />
-      )}
-
       {/* Background logo (swirl only): centred in the right half on laptops, centred and faint behind the text on phones */}
       <div
         aria-hidden={narrow ? true : undefined}
@@ -174,6 +170,7 @@ export default function Hero() {
             <StaticHeroLogo />
           ) : (
             <motion.div
+              ref={logoRef}
               style={{ y: logoY }}
               initial={{ opacity: 0, scale: 0.92 }}
               animate={{ opacity: 1, scale: 1 }}
@@ -193,6 +190,27 @@ export default function Hero() {
           background: "linear-gradient(90deg, #0f1728 0%, rgba(15,23,40,.9) 30%, rgba(15,23,40,.35) 55%, rgba(15,23,40,0) 72%)",
         }}
       />
+
+      {/* Particles streaming in from every edge to the logo's rays (over the logo and the left shading, under the text) */}
+      {!reduced && <ParticleField logoRef={logoRef} pointer={pointer} count={narrow ? 320 : 800} />}
+
+      {/* Soft light around the cursor (above the shading and particles, under the text) */}
+      {interactive && (
+        <motion.div
+          aria-hidden="true"
+          className="pointer-events-none absolute left-0 top-0 size-[720px] rounded-full"
+          style={{
+            x: sx,
+            y: sy,
+            translateX: "-50%",
+            translateY: "-50%",
+            background: "radial-gradient(circle, rgba(240,154,71,.16) 0%, rgba(219,66,48,.06) 40%, rgba(219,66,48,0) 68%)",
+            mixBlendMode: "screen",
+          }}
+          animate={{ opacity: lit ? 1 : 0 }}
+          transition={{ duration: 0.6 }}
+        />
+      )}
 
       {/* Text */}
       <motion.div
@@ -290,8 +308,6 @@ export default function Hero() {
         </motion.a>
       )}
 
-      {/* Brand line along the bottom edge */}
-      <div aria-hidden="true" className="accent-line absolute inset-x-0 bottom-0 h-[2px]" />
     </section>
   )
 }
