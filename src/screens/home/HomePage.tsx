@@ -1,6 +1,6 @@
 /**
  * Public home page for signed-out visitors (signed-in people are sent to their own area).
- * Part 1: top bar, hero and the quotes strip. Part 2: "How it works" (#how). The other sections
+ * Top bar and hero, then "How it works" (#how), then "What you can buy on MPI". The other sections
  * the top bar links to come later; their anchors are kept here so the links already land somewhere.
  */
 
@@ -18,8 +18,8 @@ export default function HomePage() {
       <TopBar />
       <main>
         <Hero />
-        <QuoteStrip />
         <HowItWorks />
+        <QuoteStrip />
         {LATER.map((id) => (
           <div key={id} id={id} className="scroll-mt-16" />
         ))}
