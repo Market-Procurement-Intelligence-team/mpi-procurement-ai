@@ -2,7 +2,8 @@
  * The animated MPI swirl (no words underneath) for the home page hero: a background element
  * with no box around it. It reuses the shared canvas renderer with a transparent background;
  * the shared component itself is unchanged.
- * A soft orange/red halo turns slowly behind the emblem's centre.
+ * The logo is slightly see-through (particles flow into it), with a soft halo behind its centre
+ * that gently pulses on the logo's colour cycle.
  * Reduced motion: the static dark swirl, blended with "lighten" so its background disappears.
  */
 
@@ -54,10 +55,8 @@ export default function HeroLogo() {
         <div
           className="home-halo size-full rounded-full"
           style={{
-            background:
-              "conic-gradient(from 0deg, rgba(240,154,71,.55), rgba(236,141,73,.15), rgba(219,66,48,.5), rgba(240,154,71,.1), rgba(240,154,71,.55))",
-            filter: "blur(60px)",
-            opacity: 0.55,
+            background: "radial-gradient(circle, rgba(240,154,71,.24) 0%, rgba(219,66,48,.08) 45%, rgba(219,66,48,0) 70%)",
+            animationDuration: `${DEFAULTS.duration}s`,
           }}
         />
       </div>
@@ -70,6 +69,7 @@ export default function HeroLogo() {
         className="mpi-emblem mpi-emblem--no-wordmark"
         style={
           {
+            opacity: 0.95,
             "--mpi-emblem-bg": "transparent",
             "--mpi-emblem-mask": `url(${emblemMask})`,
             "--mpi-cycle-duration": `${DEFAULTS.duration}s`,
