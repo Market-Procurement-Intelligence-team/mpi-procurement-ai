@@ -7,7 +7,10 @@
 --   approves -> order and its history -> a remote service request ->
 --   government scheme suggestions -> the suppliers' price guide -> money:
 --   the spec's worked examples, invoices, payments, payouts and returns.
---   Freelancers: sign-up, profile, MPI review and privacy.
+--   Freelancers: sign-up, profile, MPI review and privacy; service briefs;
+--   freelancer matching, shortlists and picks; proposals, changes and hiring;
+--   service orders paid, submitted, accepted and paid out milestone by milestone;
+--   problems raised with MPI, auto-accept, refunds and reviews.
 -- It also checks that each person sees only what they should.
 --
 -- NOTHING IS SAVED. Everything runs inside one block that is cancelled at the
@@ -15,7 +18,7 @@
 -- result appears as an "error" in the SQL Editor: read the message, which
 -- starts with "MPI END-TO-END CHECK".
 --
--- Needs: all migrations up to 20261124120000 run, and the demo workspace
+-- Needs: all migrations up to 20261201120000 run, and the demo workspace
 -- (mpi-demostartup@, mpi-demosupplier1-3@, mpi-demoservice@example.com).
 -- Safe to run as often as you like, e.g. on the morning of a demo.
 -- ============================================================================
@@ -39,6 +42,7 @@ declare
   v_quote   uuid; v_quote2 uuid; v_offer uuid; v_counter uuid;
   v_po      uuid; v_po_number text;
   v_req2    uuid;
+  v_req3    uuid;
   v_num     numeric;
   v_int     integer;
   v_txt     text;
@@ -50,6 +54,20 @@ declare
   v_ql      uuid;
   u_fl      uuid;
   o_fl      uuid;
+  v_inv3    uuid;
+  v_rl3     uuid;
+  v_fq1     uuid;
+  v_fq2     uuid;
+  v_fpkg    uuid;
+  v_inv_sv  uuid;
+  v_ms      uuid;
+  v_sub     uuid;
+  v_req4    uuid;
+  v_inv4    uuid;
+  v_fq3     uuid;
+  v_po3     uuid;
+  v_ms2     uuid;
+  v_prob    uuid;
 begin
   -- --------------------------------------------------------------------------
   -- Who is who
@@ -1015,6 +1033,660 @@ begin
   v_ok := has_column_privilege('authenticated', 'public.requests', 'deliverables', 'select')
           and not has_column_privilege('authenticated', 'public.requests', 'budget_max', 'select');
   v_lines := v_lines || (case when v_ok then '✓ ' else '✗ ' end || 'Suppliers can read a brief''s deliverables but still not its budget');
+  if v_ok then v_pass := v_pass + 1; end if;
+
+  -- ==========================================================================
+  -- 11. Freelancer matching, shortlists and picks
+  -- ==========================================================================
+  v_total := v_total + 1;
+  select count(*), max(score), coalesce(string_agg(array_to_string(reasons, ' | '), ' | '), '')
+    into v_int, v_num, v_txt
+    from public.request_matches where request_id = v_req2 and vendor_org_id = o_fl and suggested_by = 'ai';
+  v_ok := v_int = 1 and v_num between 1 and 100 and v_txt like '%Package price fits%' and v_txt like '%Works in%';
+  v_lines := v_lines || (case when v_ok then '✓ ' else '✗ ' end || 'A service brief is matched with a live freelancer, scored ' || coalesce(v_num::text, '-') || ' out of 100');
+  if v_ok then v_pass := v_pass + 1; end if;
+
+  v_total := v_total + 1;
+  select coalesce(string_agg(array_to_string(reasons, ' '), ' '), '') into v_txt
+    from public.request_matches where request_id = v_req2;
+  v_ok := v_txt not like '%30,000%' and v_txt not like '%30000%' and v_txt not like '%15,000%' and v_txt not like '%15000%';
+  v_lines := v_lines || (case when v_ok then '✓ ' else '✗ ' end || 'Match reasons never show the startup''s budget');
+  if v_ok then v_pass := v_pass + 1; end if;
+
+  v_total := v_total + 1;
+  update public.provider_profiles set status = 'paused' where org_id = o_fl;
+  perform app.suggest_matches_for(v_req2);
+  select count(*) into v_int from public.request_matches where request_id = v_req2 and vendor_org_id = o_fl;
+  update public.provider_profiles set status = 'active' where org_id = o_fl;
+  v_ok := v_int = 0;
+  v_lines := v_lines || (case when v_ok then '✓ ' else '✗ ' end || 'A paused freelancer is left out of matching');
+  if v_ok then v_pass := v_pass + 1; end if;
+
+  -- The startup shortlists the freelancer, then picks them for a brief that
+  -- asks for businesses only (so only the pick can bring them in).
+  perform set_config('request.jwt.claim.sub', u_startup::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', u_startup, 'role', 'authenticated')::text, true);
+  perform set_config('role', 'authenticated', true);
+  insert into public.provider_shortlists (buyer_org_id, provider_org_id) values (o_startup, o_fl);
+  insert into public.requests (org_id, title, category_id, source, status, kind, provider_preference,
+                               deliverables, needed_by, budget_min, budget_max)
+  values (o_startup, 'End-to-end check: app screens', v_it, 'ai_assisted', 'draft', 'service', 'business',
+          '[{"title": "10 app screens in Figma", "done_when": "We approve the designs"}]', current_date + 30, 10000, 20000)
+  returning id into v_req3;
+  perform public.set_request_picks(v_req3, array[o_fl]);
+  update public.requests set status = 'open' where id = v_req3;
+  select count(*) into v_int from public.request_matches where request_id = v_req3 and vendor_org_id = o_fl;
+  begin
+    perform public.set_request_picks(v_req3, '{}');
+    v_ok := false;
+  exception when others then
+    v_ok := sqlerrm like '%before the brief is sent%';
+  end;
+  perform set_config('role', v_me, true);
+
+  v_total := v_total + 1;
+  select count(*) into v_num from public.provider_shortlists where buyer_org_id = o_startup and provider_org_id = o_fl;
+  v_ok := v_ok and v_num = 1;
+  v_lines := v_lines || (case when v_ok then '✓ ' else '✗ ' end || 'A startup can shortlist a freelancer and pick them for a brief; picks are fixed once sent');
+  if v_ok then v_pass := v_pass + 1; end if;
+
+  v_total := v_total + 1;
+  select m.id, m.suggested_by || '/' || m.status::text into v_match, v_txt
+    from public.request_matches m where m.request_id = v_req3 and m.vendor_org_id = o_fl;
+  select count(*) into v_num from public.rfq_invitations where request_id = v_req3 and vendor_org_id = o_fl;
+  v_ok := v_int = 0 and v_txt = 'buyer/suggested' and v_num = 0;
+  v_lines := v_lines || (case when v_ok then '✓ ' else '✗ ' end || 'The startup''s pick waits for MPI: hidden from the startup and not invited yet (' || coalesce(v_txt, 'no match') || ')');
+  if v_ok then v_pass := v_pass + 1; end if;
+
+  v_total := v_total + 1;
+  perform set_config('request.jwt.claim.sub', u_s1::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', u_s1, 'role', 'authenticated')::text, true);
+  perform set_config('role', 'authenticated', true);
+  begin
+    insert into public.provider_shortlists (buyer_org_id, provider_org_id) values (o_s1, o_fl);
+    v_ok := false;
+  exception when others then
+    v_ok := true;
+  end;
+  select count(*) into v_int from public.provider_shortlists;
+  select v_int + count(*) into v_int from public.request_picks;
+  v_ok := v_ok and v_int = 0;
+  perform set_config('role', v_me, true);
+  v_lines := v_lines || (case when v_ok then '✓ ' else '✗ ' end || 'Suppliers cannot shortlist freelancers or see anyone''s shortlist or picks');
+  if v_ok then v_pass := v_pass + 1; end if;
+
+  v_total := v_total + 1;
+  perform set_config('request.jwt.claim.sub', u_admin::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', u_admin, 'role', 'authenticated')::text, true);
+  perform set_config('role', 'authenticated', true);
+  perform public.review_match(v_match, true, null);
+  perform set_config('role', v_me, true);
+  select count(*) into v_num from public.rfq_invitations where request_id = v_req3 and vendor_org_id = o_fl;
+  v_ok := v_num = 1;
+  v_lines := v_lines || (case when v_ok then '✓ ' else '✗ ' end || 'MPI approves the picked freelancer and they are invited to the brief');
+  if v_ok then v_pass := v_pass + 1; end if;
+
+  -- ==========================================================================
+  -- 12. Freelancer proposals: send, ask for a change, hire
+  -- ==========================================================================
+  -- The brief's deliverable is a request line (the app saves it that way).
+  insert into public.request_lines (request_id, description, quantity, unit, sort_order)
+  values (v_req3, '10 app screens in Figma', 1, 'deliverable', 0)
+  returning id into v_rl3;
+  select id into v_inv3 from public.rfq_invitations where request_id = v_req3 and vendor_org_id = o_fl;
+  select id into v_fpkg from public.provider_packages where org_id = o_fl and category_id = v_it order by sort_order, created_at limit 1;
+
+  v_int := (app.fee_rule_for(v_it)).version;
+  perform set_config('request.jwt.claim.sub', u_fl::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', u_fl, 'role', 'authenticated')::text, true);
+  perform set_config('role', 'authenticated', true);
+
+  v_total := v_total + 1;
+  v_json := public.proposal_preview(v_inv3, 18000, 0);
+  v_ok := (v_json->'supplier'->>'invoice_total')::numeric = 18000
+          and (v_json->'supplier'->>'payout')::numeric
+              = 18000 - (v_json->'supplier'->>'commission_invoice')::numeric
+          and (v_json->'fee_rule'->>'version')::integer = v_int;
+  v_lines := v_lines || (case when v_ok then '✓ ' else '✗ ' end || 'The freelancer sees what they receive before sending (₹'
+                         || coalesce(v_json->'supplier'->>'payout', '-') || ' of ₹18,000), from MPI''s fee rule');
+  if v_ok then v_pass := v_pass + 1; end if;
+
+  insert into public.quotes (invitation_id, request_id, vendor_org_id, version, status, lead_time_days, revision_rounds,
+                             package_id, notes)
+  values (v_inv3, v_req3, o_fl, 1, 'draft', 12, 2, v_fpkg, 'I design app screens for D2C brands.')
+  returning id into v_fq1;
+
+  v_total := v_total + 1;
+  begin
+    update public.quotes set status = 'submitted' where id = v_fq1;
+    v_ok := false;
+  exception when others then
+    v_ok := sqlerrm like '%every deliverable%';
+  end;
+  v_lines := v_lines || (case when v_ok then '✓ ' else '✗ ' end || 'A proposal cannot be sent without a price on every deliverable');
+  if v_ok then v_pass := v_pass + 1; end if;
+
+  insert into public.quote_lines (quote_id, request_line_id, description, quantity, unit_price, tax_rate)
+  values (v_fq1, v_rl3, '10 app screens in Figma', 1, 18000, 0);
+  update public.quotes set status = 'submitted' where id = v_fq1;
+
+  v_total := v_total + 1;
+  select count(*) into v_int from public.quotes where vendor_org_id <> o_fl;
+  select v_int + count(*) into v_int from public.proposal_changes where vendor_org_id <> o_fl;
+  v_ok := v_int = 0;
+  v_lines := v_lines || (case when v_ok then '✓ ' else '✗ ' end || 'A freelancer sees only their own proposals');
+  if v_ok then v_pass := v_pass + 1; end if;
+  perform set_config('role', v_me, true);
+
+  v_total := v_total + 1;
+  select status::text into v_txt from public.rfq_invitations where id = v_inv3;
+  perform set_config('request.jwt.claim.sub', u_startup::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', u_startup, 'role', 'authenticated')::text, true);
+  perform set_config('role', 'authenticated', true);
+  select count(*), max(score), coalesce(string_agg(array_to_string(reasons, ' ') || ' ' || coalesce(budget_fit, ''), ' '), '')
+    into v_int, v_num, v_got
+    from public.compare_proposals(v_req3);
+  perform set_config('role', v_me, true);
+  v_ok := v_txt = 'quoted' and v_int = 1 and v_num between 1 and 100 and v_got like '%within%';
+  v_lines := v_lines || (case when v_ok then '✓ ' else '✗ ' end || 'The startup sees the proposal, scored ' || coalesce(v_num::text, '-')
+                         || ' out of 100 and marked within budget');
+  if v_ok then v_pass := v_pass + 1; end if;
+
+  -- Ask for a change, then a supplier tries to.
+  perform set_config('request.jwt.claim.sub', u_startup::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', u_startup, 'role', 'authenticated')::text, true);
+  perform set_config('role', 'authenticated', true);
+  perform public.ask_for_change(v_fq1, 'Please add 2 more screens for the checkout.');
+  begin
+    perform public.ask_for_change(v_fq1, 'And one more thing.');
+    v_ok := false;
+  exception when others then
+    v_ok := sqlerrm like '%already asked%';
+  end;
+  perform set_config('role', v_me, true);
+  perform set_config('request.jwt.claim.sub', u_s1::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', u_s1, 'role', 'authenticated')::text, true);
+  perform set_config('role', 'authenticated', true);
+  begin
+    perform public.ask_for_change(v_fq1, 'Not my brief.');
+    v_ok := false;
+  exception when others then
+    v_ok := v_ok and sqlerrm like '%Not allowed%';
+  end;
+  perform set_config('role', v_me, true);
+
+  v_total := v_total + 1;
+  select count(*) into v_int from public.notifications n join public.profiles p on p.id = n.user_id
+   where p.org_id = o_fl and n.type = 'proposal_change';
+  v_ok := v_ok and v_int >= 1;
+  v_lines := v_lines || (case when v_ok then '✓ ' else '✗ ' end || 'The startup can ask for a change (one at a time) and the freelancer is told; others cannot');
+  if v_ok then v_pass := v_pass + 1; end if;
+
+  -- The freelancer sends version 2.
+  perform set_config('request.jwt.claim.sub', u_fl::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', u_fl, 'role', 'authenticated')::text, true);
+  perform set_config('role', 'authenticated', true);
+  insert into public.quotes (invitation_id, request_id, vendor_org_id, version, status, lead_time_days, revision_rounds, notes)
+  values (v_inv3, v_req3, o_fl, 2, 'draft', 14, 2, 'Added the 2 checkout screens.')
+  returning id into v_fq2;
+  insert into public.quote_lines (quote_id, request_line_id, description, quantity, unit_price, tax_rate)
+  values (v_fq2, v_rl3, '12 app screens in Figma', 1, 21000, 0);
+  update public.quotes set status = 'submitted' where id = v_fq2;
+  perform set_config('role', v_me, true);
+
+  v_total := v_total + 1;
+  select status::text into v_txt from public.quotes where id = v_fq1;
+  select status || '/' || (answered_quote_id = v_fq2)::text into v_got from public.proposal_changes where quote_id = v_fq1;
+  v_ok := v_txt = 'superseded' and v_got = 'answered/true';
+  v_lines := v_lines || (case when v_ok then '✓ ' else '✗ ' end || 'Version 2 answers the change and replaces version 1 (' || coalesce(v_got, '-') || ')');
+  if v_ok then v_pass := v_pass + 1; end if;
+
+  -- A service business declines another brief, with a reason.
+  select id into v_match from public.request_matches where request_id = v_req2 and vendor_org_id = o_sv;
+  perform set_config('request.jwt.claim.sub', u_admin::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', u_admin, 'role', 'authenticated')::text, true);
+  perform set_config('role', 'authenticated', true);
+  perform public.review_match(v_match, true, null);
+  perform set_config('role', v_me, true);
+  select id into v_inv_sv from public.rfq_invitations where request_id = v_req2 and vendor_org_id = o_sv;
+  perform set_config('request.jwt.claim.sub', u_sv::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', u_sv, 'role', 'authenticated')::text, true);
+  perform set_config('role', 'authenticated', true);
+  perform public.decline_invitation(v_inv_sv, 'Fully booked this month');
+  perform set_config('role', v_me, true);
+  perform set_config('request.jwt.claim.sub', u_startup::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', u_startup, 'role', 'authenticated')::text, true);
+  perform set_config('role', 'authenticated', true);
+  select count(*) into v_int from public.invitation_declines;
+  perform set_config('role', v_me, true);
+
+  v_total := v_total + 1;
+  select i.status::text || '/' || d.reason into v_txt
+    from public.rfq_invitations i join public.invitation_declines d on d.invitation_id = i.id where i.id = v_inv_sv;
+  v_ok := v_txt = 'declined/Fully booked this month' and v_int = 0;
+  v_lines := v_lines || (case when v_ok then '✓ ' else '✗ ' end || 'A provider can decline a brief; the reason goes to MPI, not the startup');
+  if v_ok then v_pass := v_pass + 1; end if;
+
+  -- A price offer on the proposal: the agreed version keeps its details.
+  perform set_config('request.jwt.claim.sub', u_startup::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', u_startup, 'role', 'authenticated')::text, true);
+  perform set_config('role', 'authenticated', true);
+  v_offer := public.propose_price(v_fq2, 20000, null);
+  perform set_config('role', v_me, true);
+  perform set_config('request.jwt.claim.sub', u_fl::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', u_fl, 'role', 'authenticated')::text, true);
+  perform set_config('role', 'authenticated', true);
+  v_fq2 := public.respond_to_price(v_offer, 'accept', null, null);
+  perform set_config('role', v_me, true);
+
+  v_total := v_total + 1;
+  select total || '/' || revision_rounds || '/' || lead_time_days || '/' || notes into v_txt from public.quotes where id = v_fq2;
+  v_ok := v_txt = '20000.00/2/14/Added the 2 checkout screens.';
+  v_lines := v_lines || (case when v_ok then '✓ ' else '✗ ' end || 'An agreed price offer keeps the proposal''s rounds of changes, days and note (' || coalesce(v_txt, '-') || ')');
+  if v_ok then v_pass := v_pass + 1; end if;
+
+  -- The startup hires the freelancer.
+  perform set_config('request.jwt.claim.sub', u_startup::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', u_startup, 'role', 'authenticated')::text, true);
+  perform set_config('role', 'authenticated', true);
+  v_po2 := public.approve_quote(v_fq2, null);
+  perform set_config('role', v_me, true);
+
+  v_total := v_total + 1;
+  select r.status::text || '/' || q.status::text || '/' || (po.vendor_org_id = o_fl)::text into v_txt
+    from public.requests r
+    join public.quotes q on q.id = v_fq2
+    join public.purchase_orders po on po.id = v_po2
+   where r.id = v_req3;
+  v_ok := v_txt = 'ordered/accepted/true';
+  v_lines := v_lines || (case when v_ok then '✓ ' else '✗ ' end || 'The startup hires the freelancer: order placed and the brief closed (' || coalesce(v_txt, '-') || ')');
+  if v_ok then v_pass := v_pass + 1; end if;
+
+  -- ==========================================================================
+  -- 13. Service order: milestones paid, submitted, accepted and paid out
+  -- ==========================================================================
+  v_total := v_total + 1;
+  select id into v_ms from public.service_milestones where po_id = v_po2 and seq = 1;
+  select count(*) || '/' || max(m.title) || '/' || max(m.changes_allowed) || '/'
+         || bool_and(m.amount = i.total)::text || '/' || max(po.status::text)
+    into v_txt
+    from public.service_milestones m
+    join public.invoices i on i.po_id = m.po_id and i.kind = 'supplier_to_buyer'
+    join public.purchase_orders po on po.id = m.po_id
+   where m.po_id = v_po2;
+  select v_txt || '/' || string_agg(ii.due_event, ',') into v_txt
+    from public.invoice_installments ii join public.invoices i on i.id = ii.invoice_id
+   where i.po_id = v_po2 and i.kind = 'supplier_to_buyer';
+  v_ok := v_txt = '1/12 app screens in Figma/2/true/issued/on_milestone';
+  v_lines := v_lines || (case when v_ok then '✓ ' else '✗ ' end || 'Hiring makes the milestones from the proposal, with its price and rounds of changes (' || coalesce(v_txt, '-') || ')');
+  if v_ok then v_pass := v_pass + 1; end if;
+
+  -- The provider cannot submit before the milestone is paid; the startup
+  -- cannot pay the whole order at once.
+  perform set_config('request.jwt.claim.sub', u_fl::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', u_fl, 'role', 'authenticated')::text, true);
+  perform set_config('role', 'authenticated', true);
+  begin
+    perform public.submit_milestone(v_ms, 'Early work', array['https://example.com/early'], '{}');
+    v_ok := false;
+  exception when others then
+    v_ok := sqlerrm like '%pays this milestone%';
+  end;
+  perform set_config('role', v_me, true);
+  perform set_config('request.jwt.claim.sub', u_startup::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', u_startup, 'role', 'authenticated')::text, true);
+  perform set_config('role', 'authenticated', true);
+  begin
+    perform public.pay_order(v_po2, 'e2e-po2-whole-' || gen_random_uuid());
+    v_ok := false;
+  exception when others then
+    v_ok := v_ok and sqlerrm like '%one milestone at a time%';
+  end;
+
+  v_total := v_total + 1;
+  v_lines := v_lines || (case when v_ok then '✓ ' else '✗ ' end || 'Work cannot be submitted before the milestone is paid, and the order is paid one milestone at a time');
+  if v_ok then v_pass := v_pass + 1; end if;
+
+  -- The startup pays milestone 1 (simulated), with MPI's fee if any.
+  select (elem->>'to_pay')::numeric into v_num
+    from jsonb_array_elements(public.order_milestones(v_po2)) elem where (elem->>'seq')::integer = 1;
+  v_json := public.pay_milestone(v_ms, 'e2e-ms1-' || gen_random_uuid());
+  perform set_config('role', v_me, true);
+
+  v_total := v_total + 1;
+  select m.status || '/' || po.status::text into v_txt
+    from public.service_milestones m join public.purchase_orders po on po.id = m.po_id where m.id = v_ms;
+  v_ok := (v_json->>'paid')::numeric = v_num and (v_json->>'simulated')::boolean and v_txt = 'in_progress/in_production'
+          and app.ledger_balance(v_po2, 'mpi_cash') = v_num;
+  v_lines := v_lines || (case when v_ok then '✓ ' else '✗ ' end || 'The startup pays milestone 1 (₹' || coalesce(v_num::text, '-')
+                         || ', simulated); MPI holds it and the order is in progress (' || coalesce(v_txt, '-') || ')');
+  if v_ok then v_pass := v_pass + 1; end if;
+
+  -- Money is never paid out before the startup accepts the work.
+  perform set_config('request.jwt.claim.sub', u_admin::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', u_admin, 'role', 'authenticated')::text, true);
+  perform set_config('role', 'authenticated', true);
+  begin
+    perform public.pay_out_milestone(v_ms, 'e2e-early-payout-' || gen_random_uuid());
+    v_ok := false;
+  exception when others then
+    v_ok := sqlerrm like '%accepted can be paid out%';
+  end;
+  begin
+    perform public.settle_supplier(v_po2, 'e2e-early-settle-' || gen_random_uuid());
+    v_ok := false;
+  exception when others then
+    v_ok := v_ok and sqlerrm like '%one accepted milestone at a time%';
+  end;
+  perform set_config('role', v_me, true);
+
+  -- The provider submits; the startup asks for changes twice, then a third
+  -- time is refused (2 rounds agreed).
+  for v_int in 1..3 loop
+    perform set_config('request.jwt.claim.sub', u_fl::text, true);
+    perform set_config('request.jwt.claims', json_build_object('sub', u_fl, 'role', 'authenticated')::text, true);
+    perform set_config('role', 'authenticated', true);
+    v_sub := public.submit_milestone(v_ms, 'Version ' || v_int || ' of the screens', array['https://figma.com/file/e2e-' || v_int], '{0}');
+    perform set_config('role', v_me, true);
+    perform set_config('request.jwt.claim.sub', u_startup::text, true);
+    perform set_config('request.jwt.claims', json_build_object('sub', u_startup, 'role', 'authenticated')::text, true);
+    perform set_config('role', 'authenticated', true);
+    if v_int < 3 then
+      perform public.answer_submission(v_sub, false, 'Please make the buttons bigger.', '{}');
+    else
+      begin
+        perform public.answer_submission(v_sub, false, 'One more change.', '{}');
+        v_ok := false;
+      exception when others then
+        v_ok := v_ok and sqlerrm like '%used all 2 round%';
+      end;
+    end if;
+    perform set_config('role', v_me, true);
+  end loop;
+
+  v_total := v_total + 1;
+  select status || '/' || changes_used into v_txt from public.service_milestones where id = v_ms;
+  v_ok := v_ok and v_txt = 'submitted/2';
+  v_lines := v_lines || (case when v_ok then '✓ ' else '✗ ' end || 'Nothing is paid out before acceptance; changes count against the 2 rounds agreed, then stop (' || coalesce(v_txt, '-') || ')');
+  if v_ok then v_pass := v_pass + 1; end if;
+
+  -- Others cannot see the work; the startup cannot see MPI's commission.
+  perform set_config('request.jwt.claim.sub', u_s1::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', u_s1, 'role', 'authenticated')::text, true);
+  perform set_config('role', 'authenticated', true);
+  select count(*) into v_int from public.milestone_submissions where po_id = v_po2;
+  select v_int + count(*) into v_int from public.service_milestones where po_id = v_po2;
+  begin
+    perform public.order_milestones(v_po2);
+    v_ok := false;
+  exception when others then
+    v_ok := sqlerrm like '%Not allowed%';
+  end;
+  perform set_config('role', v_me, true);
+  perform set_config('request.jwt.claim.sub', u_startup::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', u_startup, 'role', 'authenticated')::text, true);
+  perform set_config('role', 'authenticated', true);
+  select count(*) into v_got from public.milestone_submissions where po_id = v_po2;
+  v_json := public.order_milestones(v_po2);
+  begin
+    perform commission from public.service_milestones where po_id = v_po2;
+    v_ok := false;
+  exception when others then
+    v_ok := v_ok and sqlerrm like '%permission denied%';
+  end;
+  perform set_config('role', v_me, true);
+
+  v_total := v_total + 1;
+  v_ok := v_ok and v_int = 0 and v_got = '3' and v_json->0->'commission' = 'null'::jsonb and v_json->0->'payout' = 'null'::jsonb;
+  v_lines := v_lines || (case when v_ok then '✓ ' else '✗ ' end || 'Other providers cannot see the order''s work; the startup sees the 3 submissions but not MPI''s commission');
+  if v_ok then v_pass := v_pass + 1; end if;
+
+  -- The provider cannot move the order by hand; the startup accepts.
+  perform set_config('request.jwt.claim.sub', u_fl::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', u_fl, 'role', 'authenticated')::text, true);
+  perform set_config('role', 'authenticated', true);
+  begin
+    perform public.update_order_status(v_po2, 'delivered', null);
+    v_ok := false;
+  exception when others then
+    v_ok := sqlerrm like '%moves with its milestones%';
+  end;
+  perform set_config('role', v_me, true);
+  perform set_config('request.jwt.claim.sub', u_startup::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', u_startup, 'role', 'authenticated')::text, true);
+  perform set_config('role', 'authenticated', true);
+  perform public.answer_submission(v_sub, true, 'Looks great.', '{0}');
+  perform set_config('role', v_me, true);
+  perform set_config('request.jwt.claim.sub', u_admin::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', u_admin, 'role', 'authenticated')::text, true);
+  perform set_config('role', 'authenticated', true);
+  select count(*) into v_int from public.payouts_to_send() p where p.milestone_id = v_ms;
+  perform set_config('role', v_me, true);
+
+  v_total := v_total + 1;
+  select m.status || '/' || po.status::text into v_txt
+    from public.service_milestones m join public.purchase_orders po on po.id = m.po_id where m.id = v_ms;
+  v_ok := v_ok and v_txt = 'accepted/delivered' and v_int = 1;
+  v_lines := v_lines || (case when v_ok then '✓ ' else '✗ ' end || 'The startup accepts: the order is delivered and the payout waits in MPI''s list; the provider cannot skip ahead (' || coalesce(v_txt, '-') || ')');
+  if v_ok then v_pass := v_pass + 1; end if;
+
+  -- MPI pays the milestone out, after its commission.
+  perform set_config('request.jwt.claim.sub', u_admin::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', u_admin, 'role', 'authenticated')::text, true);
+  perform set_config('role', 'authenticated', true);
+  v_json := public.pay_out_milestone(v_ms, 'e2e-ms1-payout-' || gen_random_uuid());
+  perform set_config('role', v_me, true);
+
+  v_total := v_total + 1;
+  select m.status || '/' || po.status::text || '/' || ((v_json->>'net_paid')::numeric = m.payout)::text
+         || '/' || (app.ledger_balance(v_po2, 'supplier_payable') = 0)::text
+    into v_txt
+    from public.service_milestones m join public.purchase_orders po on po.id = m.po_id where m.id = v_ms;
+  select v_txt || '/' || string_agg(distinct i.status, ',') into v_txt from public.invoices i where i.po_id = v_po2;
+  v_ok := v_txt = 'paid_out/completed/true/true/paid';
+  v_lines := v_lines || (case when v_ok then '✓ ' else '✗ ' end || 'MPI pays the provider ₹' || coalesce(v_json->>'net_paid', '-')
+                         || ' after ₹' || coalesce(v_json->>'commission_deducted', '-') || ' commission; the order is completed and the books balance (' || coalesce(v_txt, '-') || ')');
+  if v_ok then v_pass := v_pass + 1; end if;
+
+  v_total := v_total + 1;
+  select count(*) into v_int from public.milestone_events where milestone_id = v_ms;
+  select string_agg(status::text, ',' order by created_at, status) into v_txt from public.order_events where po_id = v_po2;
+  v_ok := v_int = 9 and v_txt like 'issued%in_production%delivered%completed';
+  v_lines := v_lines || (case when v_ok then '✓ ' else '✗ ' end || 'Every milestone step is in the history with who and why (' || v_int || ' steps)');
+  if v_ok then v_pass := v_pass + 1; end if;
+
+  -- ==========================================================================
+  -- 14. Service order: a problem raised with MPI, auto-accept, refund, review
+  -- ==========================================================================
+  -- A second hired brief with 2 deliverables (set up directly, as the steps
+  -- before hiring are checked above).
+  insert into public.requests (org_id, title, category_id, source, status, needed_by, kind, deliverables, revision_rounds)
+  values (o_startup, 'End-to-end check: landing page', v_it, 'catalogue', 'draft', current_date + 20, 'service',
+          '[{"title": "Landing page design", "done_when": "We approve the design"}, {"title": "Page built and live", "done_when": "It loads on mobile; the form sends to our email"}]',
+          1)
+  returning id into v_req4;
+  insert into public.request_lines (request_id, description, quantity, unit, sort_order, specs)
+  values (v_req4, 'Landing page design', 1, 'deliverable', 0, '{"Done when": "We approve the design"}'),
+         (v_req4, 'Page built and live', 1, 'deliverable', 1, '{"Done when": "It loads on mobile; the form sends to our email"}');
+  update public.requests set status = 'open' where id = v_req4;
+  insert into public.request_matches (request_id, vendor_org_id, status, score, reasons)
+  values (v_req4, o_fl, 'approved', 90, array['End-to-end check'])
+  on conflict (request_id, vendor_org_id) do update set status = 'approved';
+  insert into public.rfq_invitations (request_id, vendor_org_id, status) values (v_req4, o_fl, 'quoted')
+  on conflict (request_id, vendor_org_id) do update set status = 'quoted'
+  returning id into v_inv4;
+  insert into public.quotes (invitation_id, request_id, vendor_org_id, version, status, lead_time_days, revision_rounds, notes)
+  values (v_inv4, v_req4, o_fl, 1, 'draft', 10, 1, 'Landing page in 10 days.')
+  returning id into v_fq3;
+  insert into public.quote_lines (quote_id, request_line_id, description, quantity, unit_price, tax_rate, sort_order)
+  select v_fq3, rl.id, rl.description, 1, case when rl.sort_order = 0 then 10000 else 6000 end, 0, rl.sort_order
+    from public.request_lines rl where rl.request_id = v_req4;
+  update public.quotes set status = 'submitted' where id = v_fq3;
+
+  perform set_config('request.jwt.claim.sub', u_startup::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', u_startup, 'role', 'authenticated')::text, true);
+  perform set_config('role', 'authenticated', true);
+  v_po3 := public.approve_quote(v_fq3, null);
+  begin
+    perform public.leave_review(v_po3, 5, '{}', null);
+    v_ok := false;
+  exception when others then
+    v_ok := sqlerrm like '%once the order is completed%';
+  end;
+  select id into v_ms from public.service_milestones where po_id = v_po3 and seq = 1;
+  select id into v_ms2 from public.service_milestones where po_id = v_po3 and seq = 2;
+  perform public.pay_milestone(v_ms, 'e2e-po3-ms1-' || gen_random_uuid());
+  perform set_config('role', v_me, true);
+  perform set_config('request.jwt.claim.sub', u_fl::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', u_fl, 'role', 'authenticated')::text, true);
+  perform set_config('role', 'authenticated', true);
+  v_sub := public.submit_milestone(v_ms, 'First design', array['https://figma.com/file/e2e-landing'], '{0}');
+  perform set_config('role', v_me, true);
+
+  -- The startup raises a problem. While it is open nothing moves.
+  perform set_config('request.jwt.claim.sub', u_startup::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', u_startup, 'role', 'authenticated')::text, true);
+  perform set_config('role', 'authenticated', true);
+  v_prob := public.raise_problem(v_ms, 'quality', 'The design does not use our brand fonts at all.', array['https://example.com/brand-guide']);
+  begin
+    perform public.answer_submission(v_sub, true, null, '{}');
+    v_ok := false;
+  exception when others then
+    v_ok := v_ok and sqlerrm like '%already answered%';
+  end;
+  perform set_config('role', v_me, true);
+  update public.service_milestones set submitted_at = now() - interval '6 days' where id = v_ms;
+  perform app.auto_accept_milestones();
+  perform set_config('request.jwt.claim.sub', u_admin::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', u_admin, 'role', 'authenticated')::text, true);
+  perform set_config('role', 'authenticated', true);
+  begin
+    perform public.pay_out_milestone(v_ms, 'e2e-po3-early-' || gen_random_uuid());
+    v_ok := false;
+  exception when others then
+    v_ok := v_ok and sqlerrm like '%accepted can be paid out%';
+  end;
+  select count(*) into v_int from public.problems_to_resolve() p where p.problem_id = v_prob;
+  perform set_config('role', v_me, true);
+
+  v_total := v_total + 1;
+  select status into v_txt from public.service_milestones where id = v_ms;
+  select count(*) into v_num from public.notifications n join public.profiles p on p.id = n.user_id
+   where n.type = 'milestone_problem' and (p.role = 'admin' or p.org_id = o_fl);
+  v_ok := v_ok and v_txt = 'problem' and v_int = 1 and v_num >= 2;
+  v_lines := v_lines || (case when v_ok then '✓ ' else '✗ ' end || 'A problem raised with MPI stops the milestone: no accepting, no automatic accept, no payout until MPI decides (' || coalesce(v_txt, '-') || ')');
+  if v_ok then v_pass := v_pass + 1; end if;
+
+  -- Others cannot see the problem; the provider can.
+  perform set_config('request.jwt.claim.sub', u_s1::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', u_s1, 'role', 'authenticated')::text, true);
+  perform set_config('role', 'authenticated', true);
+  select count(*) into v_int from public.milestone_problems where po_id = v_po3;
+  begin
+    perform public.resolve_problem(v_prob, 'pay_provider', 'Not mine to decide');
+    v_ok := false;
+  exception when others then
+    v_ok := sqlerrm like '%Not allowed%';
+  end;
+  perform set_config('role', v_me, true);
+  perform set_config('request.jwt.claim.sub', u_fl::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', u_fl, 'role', 'authenticated')::text, true);
+  perform set_config('role', 'authenticated', true);
+  select count(*) into v_num from public.milestone_problems where po_id = v_po3;
+  perform set_config('role', v_me, true);
+
+  v_total := v_total + 1;
+  v_ok := v_ok and v_int = 0 and v_num = 1;
+  v_lines := v_lines || (case when v_ok then '✓ ' else '✗ ' end || 'Both sides see the problem; other suppliers do not, and only MPI can decide');
+  if v_ok then v_pass := v_pass + 1; end if;
+
+  -- MPI sends it back to work; the provider sends again; no answer for 5 days.
+  perform set_config('request.jwt.claim.sub', u_admin::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', u_admin, 'role', 'authenticated')::text, true);
+  perform set_config('role', 'authenticated', true);
+  perform public.resolve_problem(v_prob, 'back_to_work', 'Please redo the design with the brand fonts.');
+  perform set_config('role', v_me, true);
+  select status || '/' || changes_used into v_txt from public.service_milestones where id = v_ms;
+  perform set_config('request.jwt.claim.sub', u_fl::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', u_fl, 'role', 'authenticated')::text, true);
+  perform set_config('role', 'authenticated', true);
+  v_sub := public.submit_milestone(v_ms, 'Redone with the brand fonts', array['https://figma.com/file/e2e-landing-2'], '{0}');
+  perform set_config('role', v_me, true);
+  update public.service_milestones set submitted_at = now() - interval '6 days' where id = v_ms;
+  v_int := app.auto_accept_milestones();
+
+  v_total := v_total + 1;
+  select v_txt || '/' || m.status || '/' || coalesce(s.answer_note, '-') into v_txt
+    from public.service_milestones m join public.milestone_submissions s on s.id = v_sub where m.id = v_ms;
+  select decision into v_got from public.milestone_problems where id = v_prob;
+  v_ok := v_got = 'back_to_work' and v_int >= 1 and v_txt like 'in_progress/0/accepted/Accepted automatically%';
+  v_lines := v_lines || (case when v_ok then '✓ ' else '✗ ' end || 'MPI sends the work back (no change round used); new work with no answer for 5 days is accepted automatically (' || coalesce(left(v_txt, 40), '-') || ')');
+  if v_ok then v_pass := v_pass + 1; end if;
+
+  -- Milestone 2: paid, submitted, problem, and MPI refunds the startup.
+  perform set_config('request.jwt.claim.sub', u_startup::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', u_startup, 'role', 'authenticated')::text, true);
+  perform set_config('role', 'authenticated', true);
+  perform public.pay_milestone(v_ms2, 'e2e-po3-ms2-' || gen_random_uuid());
+  perform set_config('role', v_me, true);
+  perform set_config('request.jwt.claim.sub', u_fl::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', u_fl, 'role', 'authenticated')::text, true);
+  perform set_config('role', 'authenticated', true);
+  v_sub := public.submit_milestone(v_ms2, 'Page is live', array['https://example.com/e2e-landing'], '{0}');
+  perform set_config('role', v_me, true);
+  perform set_config('request.jwt.claim.sub', u_startup::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', u_startup, 'role', 'authenticated')::text, true);
+  perform set_config('role', 'authenticated', true);
+  v_prob := public.raise_problem(v_ms2, 'not_as_agreed', 'The form does not send anything and the page breaks on mobile.', '{}');
+  perform set_config('role', v_me, true);
+  select amount, commission into v_num, v_int from public.service_milestones where id = v_ms2;
+  perform set_config('request.jwt.claim.sub', u_admin::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', u_admin, 'role', 'authenticated')::text, true);
+  perform set_config('role', 'authenticated', true);
+  perform public.resolve_problem(v_prob, 'refund_startup', 'The page was not delivered as agreed.');
+  perform public.pay_out_milestone(v_ms, 'e2e-po3-ms1-payout-' || gen_random_uuid());
+  perform set_config('role', v_me, true);
+
+  v_total := v_total + 1;
+  select m.status || '/' || po.status::text || '/' || (select coalesce(sum(amount), 0) from public.refunds where po_id = v_po3)::text
+         || '/' || (app.ledger_balance(v_po3, 'supplier_payable') = 0)::text
+         || '/' || (select count(*) from public.credit_notes where po_id = v_po3)::text
+    into v_txt
+    from public.service_milestones m join public.purchase_orders po on po.id = m.po_id where m.id = v_ms2;
+  v_ok := v_txt = 'refunded/completed/' || v_num::text || '/true/' || case when v_int > 0 then '2' else '1' end
+          and (select coalesce(sum(amount), 0) from public.ledger_entries where po_id = v_po3) = 0;
+  v_lines := v_lines || (case when v_ok then '✓ ' else '✗ ' end || 'MPI can refund the startup for a milestone (₹' || coalesce(v_num::text, '-')
+                         || ', simulated, commission reversed); the rest is paid out and the books balance (' || coalesce(v_txt, '-') || ')');
+  if v_ok then v_pass := v_pass + 1; end if;
+
+  -- The startup reviews the completed order, once.
+  perform set_config('request.jwt.claim.sub', u_s1::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', u_s1, 'role', 'authenticated')::text, true);
+  perform set_config('role', 'authenticated', true);
+  begin
+    perform public.leave_review(v_po3, 1, '{}', 'Not my order');
+    v_ok := false;
+  exception when others then
+    v_ok := sqlerrm like '%Not allowed%';
+  end;
+  perform set_config('role', v_me, true);
+  perform set_config('request.jwt.claim.sub', u_startup::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', u_startup, 'role', 'authenticated')::text, true);
+  perform set_config('role', 'authenticated', true);
+  perform public.leave_review(v_po2, 5, array['on_time', 'good_quality'], 'Great screens, on time.');
+  perform public.leave_review(v_po3, 3, array['easy_to_work_with'], null);
+  begin
+    perform public.leave_review(v_po2, 4, '{}', null);
+    v_ok := false;
+  exception when others then
+    v_ok := v_ok and sqlerrm like '%already reviewed%';
+  end;
+  select rating::text || '/' || reviews into v_txt from public.provider_ratings where org_id = o_fl;
+  perform set_config('role', v_me, true);
+
+  v_total := v_total + 1;
+  v_ok := v_ok and v_txt = '4.0/2';
+  v_lines := v_lines || (case when v_ok then '✓ ' else '✗ ' end || 'Only a completed order can be reviewed, once, by its startup; the rating shows on the profile (' || coalesce(v_txt, '-') || ' stars/reviews)');
   if v_ok then v_pass := v_pass + 1; end if;
 
   -- ==========================================================================

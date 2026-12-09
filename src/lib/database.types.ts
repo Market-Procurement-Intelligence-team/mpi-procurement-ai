@@ -753,6 +753,8 @@ export type Database = {
           pass_through_amount: number
           rcm_tax_amount: number
           price_terms_locked: boolean
+          revision_rounds: number | null
+          package_id: string | null
         }
         Insert: {
           id?: string
@@ -783,6 +785,8 @@ export type Database = {
           pass_through_amount?: number
           rcm_tax_amount?: number
           price_terms_locked?: boolean
+          revision_rounds?: number | null
+          package_id?: string | null
         }
         Update: {
           id?: string
@@ -813,6 +817,8 @@ export type Database = {
           pass_through_amount?: number
           rcm_tax_amount?: number
           price_terms_locked?: boolean
+          revision_rounds?: number | null
+          package_id?: string | null
         }
         Relationships: [
           {
@@ -1390,6 +1396,7 @@ export type Database = {
       }
       invoice_installments: {
         Row: {
+          milestone_id: string | null
           id: string
           invoice_id: string
           seq: number
@@ -1401,6 +1408,7 @@ export type Database = {
           paid_at: string | null
         }
         Insert: {
+          milestone_id?: string | null
           id?: string
           invoice_id?: string
           seq?: number
@@ -1412,6 +1420,7 @@ export type Database = {
           paid_at?: string | null
         }
         Update: {
+          milestone_id?: string | null
           id?: string
           invoice_id?: string
           seq?: number
@@ -1561,6 +1570,7 @@ export type Database = {
       }
       settlements: {
         Row: {
+          milestone_id: string | null
           id: string
           po_id: string
           vendor_org_id: string
@@ -1574,6 +1584,7 @@ export type Database = {
           created_at: string
         }
         Insert: {
+          milestone_id?: string | null
           id?: string
           po_id?: string
           vendor_org_id?: string
@@ -1587,6 +1598,7 @@ export type Database = {
           created_at?: string
         }
         Update: {
+          milestone_id?: string | null
           id?: string
           po_id?: string
           vendor_org_id?: string
@@ -1756,6 +1768,339 @@ export type Database = {
           name?: string
           sort_order?: number
           is_active?: boolean
+        }
+        Relationships: []
+      }
+      provider_shortlists: {
+        Row: {
+          buyer_org_id: string
+          provider_org_id: string
+          created_at: string
+        }
+        Insert: {
+          buyer_org_id: string
+          provider_org_id: string
+          created_at?: string
+        }
+        Update: {
+          buyer_org_id?: string
+          provider_org_id?: string
+          created_at?: string
+        }
+        Relationships: []
+      }
+      invitation_declines: {
+        Row: {
+          invitation_id: string
+          vendor_org_id: string
+          reason: string | null
+          created_at: string
+        }
+        Insert: {
+          invitation_id: string
+          vendor_org_id: string
+          reason?: string | null
+          created_at?: string
+        }
+        Update: {
+          invitation_id?: string
+          vendor_org_id?: string
+          reason?: string | null
+          created_at?: string
+        }
+        Relationships: []
+      }
+      proposal_changes: {
+        Row: {
+          id: string
+          quote_id: string
+          request_id: string
+          buyer_org_id: string
+          vendor_org_id: string
+          message: string
+          status: "open" | "answered" | "closed"
+          answered_quote_id: string | null
+          answered_at: string | null
+          created_by: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          quote_id: string
+          request_id: string
+          buyer_org_id: string
+          vendor_org_id: string
+          message: string
+          status?: "open" | "answered" | "closed"
+          answered_quote_id?: string | null
+          answered_at?: string | null
+          created_by?: string | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          quote_id?: string
+          request_id?: string
+          buyer_org_id?: string
+          vendor_org_id?: string
+          message?: string
+          status?: "open" | "answered" | "closed"
+          answered_quote_id?: string | null
+          answered_at?: string | null
+          created_by?: string | null
+          created_at?: string
+        }
+        Relationships: []
+      }
+      service_milestones: {
+        Row: {
+          id: string
+          po_id: string
+          seq: number
+          title: string
+          done_when: string[]
+          quote_line_id: string | null
+          amount: number
+          commission: number
+          payout: number
+          status: "planned" | "in_progress" | "submitted" | "changes_asked" | "accepted" | "paid_out" | "problem" | "refunded"
+          changes_allowed: number
+          changes_used: number
+          paid_at: string | null
+          submitted_at: string | null
+          accepted_at: string | null
+          paid_out_at: string | null
+          refunded_at: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          po_id: string
+          seq: number
+          title: string
+          done_when?: string[]
+          quote_line_id?: string | null
+          amount: number
+          commission?: number
+          payout?: number
+          status?: "planned" | "in_progress" | "submitted" | "changes_asked" | "accepted" | "paid_out" | "problem" | "refunded"
+          changes_allowed?: number
+          changes_used?: number
+          paid_at?: string | null
+          submitted_at?: string | null
+          accepted_at?: string | null
+          paid_out_at?: string | null
+          refunded_at?: string | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          po_id?: string
+          seq?: number
+          title?: string
+          done_when?: string[]
+          quote_line_id?: string | null
+          amount?: number
+          commission?: number
+          payout?: number
+          status?: "planned" | "in_progress" | "submitted" | "changes_asked" | "accepted" | "paid_out" | "problem" | "refunded"
+          changes_allowed?: number
+          changes_used?: number
+          paid_at?: string | null
+          submitted_at?: string | null
+          accepted_at?: string | null
+          paid_out_at?: string | null
+          refunded_at?: string | null
+          created_at?: string
+        }
+        Relationships: []
+      }
+      milestone_submissions: {
+        Row: {
+          id: string
+          milestone_id: string
+          po_id: string
+          version: number
+          note: string
+          links: string[]
+          points_done: number[]
+          submitted_by: string | null
+          submitted_at: string
+          answer: "accepted" | "changes" | null
+          answer_note: string | null
+          points_checked: number[]
+          answered_by: string | null
+          answered_at: string | null
+        }
+        Insert: {
+          id?: string
+          milestone_id: string
+          po_id: string
+          version: number
+          note: string
+          links?: string[]
+          points_done?: number[]
+          submitted_by?: string | null
+          submitted_at?: string
+          answer?: "accepted" | "changes" | null
+          answer_note?: string | null
+          points_checked?: number[]
+          answered_by?: string | null
+          answered_at?: string | null
+        }
+        Update: {
+          id?: string
+          milestone_id?: string
+          po_id?: string
+          version?: number
+          note?: string
+          links?: string[]
+          points_done?: number[]
+          submitted_by?: string | null
+          submitted_at?: string
+          answer?: "accepted" | "changes" | null
+          answer_note?: string | null
+          points_checked?: number[]
+          answered_by?: string | null
+          answered_at?: string | null
+        }
+        Relationships: []
+      }
+      milestone_events: {
+        Row: {
+          id: string
+          milestone_id: string
+          po_id: string
+          status: string
+          note: string | null
+          changed_by: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          milestone_id: string
+          po_id: string
+          status: string
+          note?: string | null
+          changed_by?: string | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          milestone_id?: string
+          po_id?: string
+          status?: string
+          note?: string | null
+          changed_by?: string | null
+          created_at?: string
+        }
+        Relationships: []
+      }
+      milestone_problems: {
+        Row: {
+          id: string
+          milestone_id: string
+          po_id: string
+          raised_by_side: "startup" | "provider"
+          raised_by: string | null
+          reason: string
+          description: string
+          links: string[]
+          prev_status: string
+          status: "open" | "resolved"
+          decision: "pay_provider" | "refund_startup" | "back_to_work" | null
+          decision_note: string | null
+          decided_by: string | null
+          decided_at: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          milestone_id: string
+          po_id: string
+          raised_by_side: "startup" | "provider"
+          raised_by?: string | null
+          reason: string
+          description: string
+          links?: string[]
+          prev_status: string
+          status?: "open" | "resolved"
+          decision?: "pay_provider" | "refund_startup" | "back_to_work" | null
+          decision_note?: string | null
+          decided_by?: string | null
+          decided_at?: string | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          milestone_id?: string
+          po_id?: string
+          raised_by_side?: "startup" | "provider"
+          raised_by?: string | null
+          reason?: string
+          description?: string
+          links?: string[]
+          prev_status?: string
+          status?: "open" | "resolved"
+          decision?: "pay_provider" | "refund_startup" | "back_to_work" | null
+          decision_note?: string | null
+          decided_by?: string | null
+          decided_at?: string | null
+          created_at?: string
+        }
+        Relationships: []
+      }
+      provider_reviews: {
+        Row: {
+          id: string
+          po_id: string
+          vendor_org_id: string
+          buyer_org_id: string
+          rating: number
+          tags: string[]
+          note: string | null
+          created_by: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          po_id: string
+          vendor_org_id: string
+          buyer_org_id: string
+          rating: number
+          tags?: string[]
+          note?: string | null
+          created_by?: string | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          po_id?: string
+          vendor_org_id?: string
+          buyer_org_id?: string
+          rating?: number
+          tags?: string[]
+          note?: string | null
+          created_by?: string | null
+          created_at?: string
+        }
+        Relationships: []
+      }
+      request_picks: {
+        Row: {
+          request_id: string
+          provider_org_id: string
+          created_at: string
+        }
+        Insert: {
+          request_id: string
+          provider_org_id: string
+          created_at?: string
+        }
+        Update: {
+          request_id?: string
+          provider_org_id?: string
+          created_at?: string
         }
         Relationships: []
       }
@@ -2115,6 +2460,25 @@ export type Database = {
         }
         Relationships: []
       }
+      provider_ratings: {
+        Row: {
+          org_id: string | null
+          rating: number | null
+          reviews: number | null
+        }
+        Relationships: []
+      }
+      provider_review_notes: {
+        Row: {
+          id: string | null
+          org_id: string | null
+          rating: number | null
+          tags: string[] | null
+          note: string | null
+          created_at: string | null
+        }
+        Relationships: []
+      }
     }
     Functions: {
       approve_quote: {
@@ -2316,6 +2680,109 @@ export type Database = {
       }
       set_freelancers_enabled: {
         Args: { p_on: boolean }
+        Returns: undefined
+      }
+      decline_invitation: {
+        Args: { p_invitation_id: string; p_reason?: string }
+        Returns: undefined
+      }
+      raise_problem: {
+        Args: { p_milestone_id: string; p_reason: string; p_description: string; p_links?: string[] }
+        Returns: string
+      }
+      resolve_problem: {
+        Args: { p_problem_id: string; p_decision: string; p_note: string }
+        Returns: undefined
+      }
+      problems_to_resolve: {
+        Args: never
+        Returns: {
+          problem_id: string
+          milestone_id: string
+          po_id: string
+          po_number: string
+          request_title: string
+          buyer_name: string
+          vendor_name: string
+          seq: number
+          title: string
+          raised_by_side: string
+          reason: string
+          description: string
+          amount: number
+          created_at: string
+        }[]
+      }
+      leave_review: {
+        Args: { p_po_id: string; p_rating: number; p_tags?: string[]; p_note?: string | null }
+        Returns: string
+      }
+      pay_milestone: {
+        Args: { p_milestone_id: string; p_idempotency_key: string }
+        Returns: Json
+      }
+      submit_milestone: {
+        Args: { p_milestone_id: string; p_note: string; p_links: string[]; p_points_done?: number[] }
+        Returns: string
+      }
+      answer_submission: {
+        Args: { p_submission_id: string; p_accept: boolean; p_note?: string | null; p_points_checked?: number[] }
+        Returns: undefined
+      }
+      pay_out_milestone: {
+        Args: { p_milestone_id: string; p_idempotency_key: string }
+        Returns: Json
+      }
+      order_milestones: {
+        Args: { p_po_id: string }
+        Returns: Json
+      }
+      payouts_to_send: {
+        Args: never
+        Returns: {
+          milestone_id: string
+          po_id: string
+          po_number: string
+          request_title: string
+          vendor_name: string
+          seq: number
+          title: string
+          accepted_at: string
+          gross: number
+          commission: number
+          payout: number
+        }[]
+      }
+      ask_for_change: {
+        Args: { p_quote_id: string; p_message: string }
+        Returns: string
+      }
+      proposal_preview: {
+        Args: { p_invitation_id: string; p_price: number; p_tax_rate?: number }
+        Returns: Json
+      }
+      compare_proposals: {
+        Args: { p_request_id: string }
+        Returns: {
+          quote_id: string
+          provider_alias: string
+          is_freelancer: boolean
+          total_cost: number
+          checkout_total: number
+          days: number | null
+          revision_rounds: number | null
+          price_points: number
+          fit_points: number
+          time_points: number
+          revision_points: number
+          score: number
+          rank: number
+          budget_fit: "within" | "a_little_above" | "above" | null
+          reasons: string[]
+        }[]
+      }
+      set_request_picks: {
+        Args: { p_request_id: string; p_org_ids: string[] }
         Returns: undefined
       }
       submit_provider_profile: {

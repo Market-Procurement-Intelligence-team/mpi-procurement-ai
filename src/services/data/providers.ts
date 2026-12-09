@@ -17,6 +17,7 @@
 import { db } from "../../lib/db"
 import type { Json, Tables, TablesInsert, TablesUpdate, Views } from "../../lib/database.types"
 import { check, unwrap } from "./errors"
+import { listRatings, listReviewNotes, type Rating, type ReviewNote } from "./milestones"
 
 export type ProviderProfile = Tables<"provider_profiles">
 export type Skill = Tables<"skills">
@@ -339,17 +340,21 @@ export interface FreelancerDetail {
   experience: Views<"freelancer_experience">[]
   credentials: Views<"freelancer_credentials">[]
   packages: Views<"freelancer_packages">[]
+  rating: Rating | null
+  reviews: ReviewNote[]
 }
 
 /** One approved freelancer's anonymous profile, or null if not visible. */
 export async function getFreelancer(orgId: string): Promise<FreelancerDetail | null> {
   const card = unwrap(await db.from("freelancer_directory").select("*").eq("id", orgId).maybeSingle())
   if (!card) return null
-  const [projects, experience, credentials, packages] = await Promise.all([
+  const [projects, experience, credentials, packages, ratings, reviews] = await Promise.all([
     db.from("freelancer_projects").select("*").eq("org_id", orgId).order("sort_order").order("year", { ascending: false }),
     db.from("freelancer_experience").select("*").eq("org_id", orgId).order("started_on", { ascending: false }),
     db.from("freelancer_credentials").select("*").eq("org_id", orgId).order("year", { ascending: false }),
     db.from("freelancer_packages").select("*").eq("org_id", orgId).order("sort_order").order("price"),
+    listRatings([orgId]).catch(() => new Map<string, Rating>()),
+    listReviewNotes(orgId).catch(() => [] as ReviewNote[]),
   ])
   return {
     card,
@@ -358,5 +363,53 @@ export async function getFreelancer(orgId: string): Promise<FreelancerDetail | n
     experience: unwrap(experience),
     credentials: unwrap(credentials),
     packages: unwrap(packages),
+    rating: ratings.get(orgId) ?? null,
+    reviews,
   }
+}
+
+// ---------------------------------------------------------------------------
+// Shortlist (startup) and picks for a brief
+// ---------------------------------------------------------------------------
+
+/** Most freelancers a startup can pick for one brief. The database enforces it too. */
+export const MAX_PICKS = 3
+
+/** Freelancers this startup has shortlisted, newest first (their org ids). */
+export async function listMyShortlist(): Promise<string[]> {
+  const rows = unwrap(
+    await db.from("provider_shortlists").select("provider_org_id").order("created_at", { ascending: false }),
+  )
+  return rows.map((r) => r.provider_org_id)
+}
+
+export async function addToShortlist(buyerOrgId: string, providerOrgId: string): Promise<void> {
+  check(await db.from("provider_shortlists").upsert(
+    { buyer_org_id: buyerOrgId, provider_org_id: providerOrgId },
+    { onConflict: "buyer_org_id,provider_org_id", ignoreDuplicates: true },
+  ))
+}
+
+export async function removeFromShortlist(buyerOrgId: string, providerOrgId: string): Promise<void> {
+  check(
+    await db.from("provider_shortlists").delete()
+      .eq("buyer_org_id", buyerOrgId).eq("provider_org_id", providerOrgId),
+  )
+}
+
+/** Freelancers the startup picked for a brief. */
+export async function listRequestPicks(requestId: string): Promise<string[]> {
+  const rows = unwrap(
+    await db.from("request_picks").select("provider_org_id").eq("request_id", requestId).order("created_at"),
+  )
+  return rows.map((r) => r.provider_org_id)
+}
+
+/**
+ * Sets the picked freelancers for a brief that is still a draft (up to 3).
+ * When the brief is sent, they reach MPI as "Picked by the startup", next to
+ * the AI's suggestions. MPI still approves every match.
+ */
+export async function setRequestPicks(requestId: string, providerOrgIds: string[]): Promise<void> {
+  check(await db.rpc("set_request_picks", { p_request_id: requestId, p_org_ids: providerOrgIds }))
 }

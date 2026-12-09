@@ -6,6 +6,7 @@ import {
   LayoutDashboard,
   Package,
   ShieldCheck,
+  Users,
   UserRound,
   Wallet,
   type LucideIcon,
@@ -18,17 +19,23 @@ export interface MenuItem {
   short?: string
   to: string
   icon: LucideIcon
+  /** Shown only while MPI has freelancers switched on. */
+  needsFreelancers?: boolean
 }
 
 /**
- * Freelancers use the supplier area but have their own short menu. For now
- * that is their profile builder; briefs, proposals and orders are added as
- * those screens are built.
+ * Freelancers use the supplier area but have their own short menu: the
+ * briefs MPI matched to them (with their proposals) and their profile.
+ * Orders are added when that screen is built.
  */
 export const FREELANCER_MENU: { area: string; title: string; items: MenuItem[] } = {
   area: "/supplier",
   title: "Freelancer",
-  items: [{ label: "Profile", to: "profile", icon: UserRound }],
+  items: [
+    { label: "Briefs", to: "requests", icon: Inbox },
+    { label: "Orders", to: "orders", icon: Package },
+    { label: "Profile", to: "profile", icon: UserRound },
+  ],
 }
 
 /** Each role's menu in the top bar. Paths are relative to the role's area. */
@@ -39,6 +46,7 @@ export const MENUS: Record<Role, { area: string; title: string; items: MenuItem[
     items: [
       { label: "Dashboard", to: "", icon: LayoutDashboard },
       { label: "My requests", to: "requests", icon: FileText },
+      { label: "Providers", to: "providers", icon: Users, needsFreelancers: true },
       { label: "Orders", to: "orders", icon: Package },
       { label: "Schemes", to: "schemes", icon: Landmark },
       { label: "Profile", to: "profile", icon: UserRound },
