@@ -1,12 +1,12 @@
 /**
  * Public home page for signed-out visitors (signed-in people are sent to their own area).
- * Part 1: top bar, hero and the tag strip. Part 2: "How it works" (#how). The other sections
+ * Part 1: top bar, hero and the quotes strip. Part 2: "How it works" (#how). The other sections
  * the top bar links to come later; their anchors are kept here so the links already land somewhere.
  */
 
 import Hero from "./Hero"
 import HowItWorks from "./HowItWorks"
-import TagMarquee from "./TagMarquee"
+import QuoteStrip from "./QuoteStrip"
 import TopBar from "./TopBar"
 import "./home.css"
 
@@ -18,7 +18,7 @@ export default function HomePage() {
       <TopBar />
       <main>
         <Hero />
-        <TagMarquee />
+        <QuoteStrip />
         <HowItWorks />
         {LATER.map((id) => (
           <div key={id} id={id} className="scroll-mt-16" />
