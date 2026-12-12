@@ -175,8 +175,9 @@ export default function QuoteStrip() {
   return (
     <section
       ref={track}
+      id="ways"
       aria-label="What you can buy on MPI"
-      className="relative bg-ink text-white"
+      className="relative scroll-mt-16 bg-ink text-white"
       style={{ height: `${TOTAL * 160 + 100}vh` }}
     >
       <div ref={stage} className="sticky top-0 h-svh overflow-hidden">
